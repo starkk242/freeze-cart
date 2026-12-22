@@ -9,12 +9,13 @@ PRICES = {"lamp": 8000, "stool": 12000}
 EXTRA_PRICE = 2500
 CHANNELS = {"web", "app", "store"}
 RETURNED = {"0": False, "1": True, "false": False, "true": True, "no": False, "yes": True}
-EMAIL = re.compile(r"[^@\s]+@[^@\s]+")
+EMAIL = re.compile(r"[^@\s\0]+@[^@\s\0]+")
+MAX_EMAIL = 254  # RFC 5321; an unbounded value would not fit in the index
 
 
 def clean_email(raw):
     email = raw.strip().lower()
-    if not EMAIL.fullmatch(email):
+    if len(email) > MAX_EMAIL or not EMAIL.fullmatch(email):
         raise DomainError("invalid_email")
     return email
 

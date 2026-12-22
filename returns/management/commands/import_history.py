@@ -1,6 +1,8 @@
+import csv
 import json
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import DatabaseError
 
 from returns.importer import import_history
 
@@ -15,6 +17,8 @@ class Command(BaseCommand):
     def handle(self, path, rejects, **options):
         try:
             result = import_history(path, rejects)
-        except (OSError, ValueError) as exc:
-            raise CommandError(exc) from exc
+        except (OSError, ValueError, csv.Error, DatabaseError) as exc:
+            raise CommandError(
+                f"import stopped: {exc}\nCompleted batches are saved; fix the cause and rerun."
+            ) from exc
         self.stdout.write(json.dumps(result))

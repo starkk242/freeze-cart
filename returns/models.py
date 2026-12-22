@@ -3,7 +3,6 @@ from django.db.models import Q
 
 
 class HistoricalOrder(models.Model):
-    # Text, not varchar(n): one over-long value must not abort a bulk import.
     order_id = models.TextField()
     email = models.TextField()
     sku = models.CharField(max_length=16)
