@@ -9,7 +9,7 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 SECRET_KEY = "dev-only-not-a-secret" if DEBUG else os.environ["DJANGO_SECRET_KEY"]
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
-INSTALLED_APPS = ["rest_framework", "shop", "returns"]
+INSTALLED_APPS = ["rest_framework", "drf_spectacular", "shop", "returns"]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -28,6 +28,8 @@ if os.environ.get("DJANGO_HTTPS") == "1":
     SECURE_HSTS_PRELOAD = True
 
 ROOT_URLCONF = "config.urls"
+# Only the Swagger page needs templates.
+TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {
@@ -73,4 +75,12 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "EXCEPTION_HANDLER": "config.errors.exception_handler",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Freeze the cart",
+    "DESCRIPTION": 'Every error answers `{"error": "<code>"}`.',
+    "VERSION": "1.0.0",
+    "SCHEMA_PATH_PREFIX": "/api/",  # group endpoints by what follows it
+    "SERVE_INCLUDE_SCHEMA": False,
 }

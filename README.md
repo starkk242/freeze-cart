@@ -29,6 +29,9 @@ and Django both read it.
 python manage.py runserver         # http://127.0.0.1:8000
 ```
 
+Open http://127.0.0.1:8000/api/docs/ for Swagger, where every endpoint can be tried from
+the browser. It is served only while `DEBUG` is on, and loads its assets from a CDN.
+
 ```sh
 curl -X POST localhost:8000/api/carts/
 curl -X POST localhost:8000/api/predictions/return-risk -H 'Content-Type: application/json' \
@@ -62,6 +65,7 @@ python manage.py test              # against the Compose Postgres
 | `returns/cleaning.py`, `returns/importer.py` | row checks (shared with the API); streaming import |
 | `returns/ml.py` | features, training, activation gate, prediction |
 | `*/views.py` | JSON in and out only |
+| `config/docs.py` | endpoint descriptions for Swagger |
 | `config/errors.py` | error code to HTTP status |
 
 ## Commands

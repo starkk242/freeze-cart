@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from unittest.mock import patch
@@ -179,6 +180,29 @@ class PaymentTests(ApiTestCase):
 class OperationsTests(ApiTestCase):
     def test_health(self):
         self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
+
+    def test_every_endpoint_is_documented(self):
+        out = StringIO()
+        call_command(
+            "spectacular", validate=True, fail_on_warn=True, format="openapi-json", stdout=out
+        )
+        self.assertEqual(
+            set(json.loads(out.getvalue())["paths"]),
+            {
+                "/healthz",
+                "/api/carts/",
+                "/api/carts/{cart_id}/lines/",
+                "/api/catalog/{sku}",
+                "/api/payments/begin/",
+                "/api/payments/{attempt_id}/complete/",
+                "/api/payments/expire/",
+                "/api/models/active",
+                "/api/predictions/return-risk",
+            },
+        )
+
+    def test_swagger_is_not_served_in_production(self):  # tests run with DEBUG off
+        self.assertEqual(self.client.get("/api/docs/").status_code, 404)
 
     def test_failures_are_json(self):
         self.assertEqual(self.client.get("/api/none").json(), {"error": "not_found"})
