@@ -3,13 +3,30 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Defaults are for local development; set the environment variables elsewhere.
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-not-a-secret")
+# Defaults are for local development. The Docker image sets DJANGO_DEBUG=0, and
+# then a missing secret key stops the process instead of falling back.
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+SECRET_KEY = "dev-only-not-a-secret" if DEBUG else os.environ["DJANGO_SECRET_KEY"]
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 INSTALLED_APPS = ["rest_framework", "shop", "returns"]
-MIDDLEWARE = ["django.middleware.common.CommonMiddleware"]
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+# No CSRF middleware: there are no cookies or sessions to forge a request with.
+SILENCED_SYSTEM_CHECKS = ["security.W003"]
+
+# Set DJANGO_HTTPS=1 behind a TLS proxy that overwrites X-Forwarded-Proto.
+if os.environ.get("DJANGO_HTTPS") == "1":
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
+    SECURE_HSTS_SECONDS = 31_536_000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+
 ROOT_URLCONF = "config.urls"
 WSGI_APPLICATION = "config.wsgi.application"
 
@@ -21,6 +38,13 @@ DATABASES = {
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "shop"),
         "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
         "PORT": os.environ.get("POSTGRES_PORT", "5433"),
+        # Reuse connections in production. runserver starts a thread per
+        # connection, so there it would only leak them.
+        "CONN_MAX_AGE": 0 if DEBUG else 60,
+        "CONN_HEALTH_CHECKS": True,
+        # A request stuck behind a row lock gives up with a 503 instead of
+        # tying up a worker for good.
+        "OPTIONS": {"connect_timeout": 5, "options": "-c lock_timeout=5000"},
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -30,6 +54,16 @@ MODEL_DIR = Path(os.environ.get("MODEL_DIR", BASE_DIR / "artifacts"))
 
 USE_TZ = True
 TIME_ZONE = "UTC"
+
+# Django's default only mails errors to ADMINS when DEBUG is off.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"line": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
+    "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "line"}},
+    "root": {"handlers": ["stderr"], "level": "INFO"},
+    "loggers": {"django": {"handlers": [], "level": "INFO", "propagate": True}},
+}
 
 # Customer accounts are out of scope, so there is no authentication.
 REST_FRAMEWORK = {
