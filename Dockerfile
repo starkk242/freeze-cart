@@ -7,5 +7,6 @@ COPY . .
 RUN useradd --no-create-home app && mkdir /artifacts && chown app /artifacts
 USER app
 EXPOSE 8000
-CMD ["gunicorn", "config.wsgi", "--bind=0.0.0.0:8000", "--workers=2", "--threads=4", \
+# The timeout applies to web requests only: other commands override CMD.
+CMD ["env", "POSTGRES_STATEMENT_TIMEOUT_MS=10000", "gunicorn", "config.wsgi", "--bind=0.0.0.0:8000", "--workers=2", "--threads=4", \
      "--worker-tmp-dir=/dev/shm", "--access-logfile=-"]

@@ -5,11 +5,16 @@ x-app: &app
   build: .
   image: freeze-cart
   init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
   environment:
     # Local value. Set a real one anywhere else.
     DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-compose-local-only-0123456789-abcdefghijklmnopqrstuvwxyz}
     POSTGRES_HOST: db
     POSTGRES_PORT: "5432"
+    EXPIRE_ENDPOINT: ${EXPIRE_ENDPOINT:-1}
 
 services:
   db:
@@ -39,6 +44,8 @@ services:
   app:
     <<: *app
     restart: unless-stopped
+    # gunicorn needs 30 s to finish requests in flight.
+    stop_grace_period: 35s
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     volumes:
