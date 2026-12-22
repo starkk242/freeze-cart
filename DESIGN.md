@@ -6,7 +6,8 @@ Stock, snapshot and payment must change together, so they share one database tra
 separate services would need sagas to get that back. `shop` and `returns` do not import each
 other, so the model could be split out first if its load or its team required it. A release
 runs migrations once, then replaces app containers one by one. There is no authentication,
-so the API must stay private and `/api/payments/expire/` must never be public.
+so the API must stay private, and `EXPIRE_ENDPOINT=0` removes the endpoint that trusts the
+caller's clock.
 
 ## The provider's webhook
 
@@ -43,8 +44,8 @@ the log cannot be joined to returns reliably. I would add one before production.
 ## Retraining and the AUC gate
 
 Retrain monthly on orders past the return window, and sooner on drift. The job runs
-`train_return_model`; its non-zero exit raises the alert. To roll back, call `activate()` on
-an older version. The gate stops a model that ranks no better than chance, for example after
+`train_return_model`; its non-zero exit raises the alert. To roll back, run
+`activate_model` with an older version. The gate stops a model that ranks no better than chance, for example after
 a broken feature. It does not protect against:
 
 - **Noise:** the holdout is 23 rows with 7 returns, so the AUC of 0.67 has a standard error
@@ -56,8 +57,8 @@ a broken feature. It does not protect against:
 ## At 100× the volume
 
 - **Payments:** carts do not block each other, but buyers of one popular sku queue on its
-  product row. I would then split stock over several rows, and expire holds in small batches
-  with `SKIP LOCKED`.
+  product row. I would then split stock over several rows. Holds already expire in batches of
+  500, so a large sweep does not block buyers.
 - **Import:** memory is flat (about 150 MB at both 100k and 1M rows) because ids already seen
   sit in a temporary table. For speed: `COPY` to a staging table, checks in SQL, partitions
   by month. Training loads every row, so it would need a sample or a recent window.

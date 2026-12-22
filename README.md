@@ -46,10 +46,30 @@ docker compose exec app python manage.py import_history order_history.csv --reje
 docker compose exec app python manage.py train_return_model
 ```
 
-This runs the migrations, gunicorn as a non-root user with `DEBUG` off, and a sweeper that
-expires due holds every minute. `GET /healthz` checks the database. Outside this Compose
-file, set `DJANGO_SECRET_KEY` (required), `DJANGO_ALLOWED_HOSTS`, the `POSTGRES_*` variables,
-and `DJANGO_HTTPS=1` when behind a TLS proxy.
+This runs the migrations, gunicorn and a sweeper that expires due holds every minute. The
+containers have `DEBUG` off, a non-root user, a read-only file system and no capabilities.
+
+## Deploy
+
+1. Build the image once, and run `python manage.py migrate` as a single job. Two at the same
+   time can fail.
+2. Replace the app containers one by one, waiting for `/healthz`. Restart one if `/livez`
+   fails. Both answer by IP address and over plain HTTP.
+3. Run one sweeper. Extra ones are harmless.
+
+| Variable | In production |
+|---|---|
+| `DJANGO_SECRET_KEY` | required, long and random |
+| `DJANGO_ALLOWED_HOSTS` | your domain |
+| `DJANGO_HTTPS` | `1`, behind a TLS proxy that overwrites `X-Forwarded-Proto` |
+| `DJANGO_HSTS_SECONDS` | 3600 by default; raise it once HTTPS is proven |
+| `EXPIRE_ENDPOINT` | `0`, because the endpoint trusts the caller's clock |
+| `POSTGRES_*`, `PGSSLMODE` | the managed database, with `verify-full` |
+| `MODEL_DIR` | storage that every app server shares |
+
+Left to the platform: authentication and rate limiting in front of the API, database
+backups, metrics and tracing. Alert on 5xx answers, on a failed `train_return_model`, and on
+pending attempts more than five minutes past `hold_expires_at` (the sweeper has stopped).
 
 ## Test
 
@@ -67,6 +87,7 @@ python manage.py test              # against the Compose Postgres
 | `*/views.py` | JSON in and out only |
 | `config/docs.py` | endpoint descriptions for Swagger |
 | `config/errors.py` | error code to HTTP status |
+| `config/health.py`, `config/parsers.py` | probes; limits on request bodies |
 
 ## Commands
 
@@ -74,6 +95,7 @@ python manage.py test              # against the Compose Postgres
   file and rejects 10. A second run creates 0 and skips 112.
 - `train_return_model [--min-auc 0.60]` writes to `artifacts/` (or `$MODEL_DIR`). It
   exits with 1 if the new version is saved but not activated.
+- `activate_model VERSION` rolls back to a saved version, after checking that it loads.
 - `expire_holds` expires the holds that are due now. The sweeper runs it.
 
 ## Where the brief left room
@@ -90,13 +112,14 @@ python manage.py test              # against the Compose Postgres
 - Creating a cart answers 201; every other success answers 200.
 - Malformed input that has no code in the brief answers 400: `invalid_request`, or for
   predictions the import's code (`bad_date`, `extra_not_allowed`, ...).
-- Two codes are added for failures: `unavailable` (503, database down or a lock wait over
-  5 seconds) and `model_unavailable` (503, the active version's artifact cannot be read).
+- Three codes are added: `payload_too_large` (413, a body over 64 KB), `unavailable` (503,
+  the database is down, or a lock or query took too long) and `model_unavailable` (503, the
+  active version's artifact cannot be loaded).
 
 ## Not included
 
 - There is no authentication (out of scope). `POST /api/payments/expire/` trusts the
-  caller's `now`, as specified, so a real deployment must not expose it publicly.
+  caller's `now`, as specified; set `EXPIRE_ENDPOINT=0` to remove it.
 
 ## AI tools
 
