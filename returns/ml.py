@@ -1,5 +1,6 @@
 """Features, training, activation and serving for the return-risk model."""
 
+import logging
 import uuid
 from functools import lru_cache
 from pathlib import Path
@@ -19,6 +20,8 @@ from config.errors import DomainError
 
 from . import cleaning
 from .models import HistoricalOrder, ModelVersion, PredictionLog
+
+logger = logging.getLogger(__name__)
 
 FEATURES = ["is_stool", "has_extra", "channel_app", "channel_web", "hour", "prior_orders"]
 
@@ -69,6 +72,9 @@ def train(min_auc):
         )
     except ValueError as exc:
         raise DomainError("not_enough_data") from exc
+    if len(set(y_train)) < 2 or len(set(y_test)) < 2:
+        # Stratifying a very rare class can leave one side without it: no AUC.
+        raise DomainError("not_enough_data")
     model = LogisticRegression(max_iter=1000, random_state=0).fit(X_train, y_train)
     baseline = DummyClassifier(strategy="most_frequent").fit(X_train, y_train)
     metrics = {
@@ -129,11 +135,17 @@ def predict_return_risk(email, sku, extra_code, channel, created_at):
     version = active_version()
     if version is None:
         raise DomainError("model_not_trained")
-    model = load_model(Path(settings.MODEL_DIR, version.artifact_path))
+    try:
+        model = load_model(Path(settings.MODEL_DIR, version.artifact_path))
+    except OSError:
+        logger.exception("cannot read the artifact of active version %s", version.version)
+        raise DomainError("model_unavailable") from None
 
     prior_orders = HistoricalOrder.objects.filter(email=email, created_at__lt=created_at).count()
     row = feature_row(sku, extra_code, channel, created_at, prior_orders)
     probability = round(float(model.predict_proba([row])[0][1]), 3)
     return PredictionLog.objects.create(
-        model_version=version, features=dict(zip(FEATURES, row)), probability=probability
+        model_version=version,
+        features=dict(zip(FEATURES, row, strict=True)),
+        probability=probability,
     )

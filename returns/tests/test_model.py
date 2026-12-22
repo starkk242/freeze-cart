@@ -119,6 +119,20 @@ class ModelTests(TestCase):
         ]
         self.assertEqual([row[FEATURES.index("prior_orders")] for row in X], expected)
 
+    def test_missing_artifact_answers_503(self):
+        train(0)
+        ModelVersion.objects.update(artifact_path="gone")
+        with self.assertLogs("returns.ml", "ERROR"):
+            self.assertEqual(self.predict(503), {"error": "model_unavailable"})
+
+    def test_too_few_returns_to_measure_auc(self):
+        keep = HistoricalOrder.objects.filter(returned=True).values("pk")[:2]
+        HistoricalOrder.objects.exclude(pk__in=list(keep.values_list("pk", flat=True))).update(
+            returned=False
+        )
+        with self.assertRaisesMessage(CommandError, "not_enough_data"):
+            train(0)
+
 
 class TrainWithoutHistoryTests(TestCase):
     def test_fails_cleanly(self):
