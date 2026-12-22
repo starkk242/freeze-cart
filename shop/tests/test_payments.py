@@ -165,6 +165,14 @@ class PaymentTests(ApiTestCase):
             )
         self.assertEqual(self.client.get("/api/catalog/%00").status_code, 404)
 
+    def test_unreadable_json_is_a_client_error(self):
+        for body in ("{", "[" * 100_000):
+            response = self.client.post(
+                "/api/payments/begin/", body, content_type="application/json"
+            )
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.json(), {"error": "invalid_request"})
+
     def test_expire_holds_command_sweeps_due_holds_only(self):
         old, new = self.begin(self.cart_with(lamp=2)), self.begin(self.cart_with(lamp=1))
         PaymentAttempt.objects.filter(pk=old["id"]).update(
