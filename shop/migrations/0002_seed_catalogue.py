@@ -8,7 +8,8 @@ CATALOGUE = [
 
 def seed(apps, schema_editor):
     Product = apps.get_model("shop", "Product")
-    Product.objects.bulk_create(Product(**row) for row in CATALOGUE)
+    # ignore_conflicts: migrating back and forward again must not fail or restock.
+    Product.objects.bulk_create([Product(**row) for row in CATALOGUE], ignore_conflicts=True)
 
 
 class Migration(migrations.Migration):
