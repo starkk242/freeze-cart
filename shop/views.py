@@ -81,3 +81,12 @@ class CompletePaymentView(APIView):
                 ],
             }
         )
+
+
+class ExpireHoldsView(APIView):
+    def post(self, request):
+        try:
+            now = parse_utc(validated(ExpireInput, request)["now"])
+        except ValueError:
+            raise DomainError("invalid_request") from None
+        return Response({"expired": services.expire_holds(now)})

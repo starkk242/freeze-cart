@@ -112,3 +112,21 @@ def complete_payment(attempt_id):
     attempt.status = Status.COMPLETED
     attempt.save(update_fields=["status"])
     return order
+
+
+@transaction.atomic
+def expire_holds(now):
+    # ponytail: one transaction for every due hold; sweep in LIMITed batches
+    # with SKIP LOCKED once a sweep has thousands of them.
+    due = list(
+        PaymentAttempt.objects.select_for_update()
+        .filter(status=Status.PENDING, hold_expires_at__lte=now)
+        .order_by("id")
+    )
+    restock = Counter()
+    for attempt in due:
+        for s in attempt.snapshot:
+            restock[s["sku"]] += s["qty"]
+    for sku, qty in sorted(restock.items()):
+        Product.objects.filter(sku=sku).update(stock=F("stock") + qty)
+    return PaymentAttempt.objects.filter(pk__in=[a.pk for a in due]).update(status=Status.EXPIRED)
