@@ -6,7 +6,7 @@ urlpatterns = [
     path("api/", include("shop.urls")),
     path("api/", include("returns.urls")),
 ]
-if settings.DEBUG:  # Swagger is for development; production serves the API only
+if settings.DEBUG:
     urlpatterns += [
         path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
         path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema")),

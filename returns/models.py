@@ -17,10 +17,7 @@ class HistoricalOrder(models.Model):
             # Not unique=True, which would add a second (LIKE) index we never use.
             models.UniqueConstraint(fields=["order_id"], name="unique_historical_order_id")
         ]
-        indexes = [
-            # prior_orders: WHERE email = ? AND created_at < ?
-            models.Index(fields=["email", "created_at"], name="history_email_created")
-        ]
+        indexes = [models.Index(fields=["email", "created_at"], name="history_email_created")]
 
 
 class ModelVersion(models.Model):

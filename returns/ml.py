@@ -1,5 +1,3 @@
-"""Features, training, activation and serving for the return-risk model."""
-
 import logging
 import uuid
 from functools import lru_cache
@@ -27,10 +25,7 @@ FEATURES = ["is_stool", "has_extra", "channel_app", "channel_web", "hour", "prio
 
 
 def feature_row(sku, extra_code, channel, created_at, prior_orders):
-    """The only definition of the features, so training and serving cannot differ.
-
-    created_at must be in UTC; the values are in FEATURES order.
-    """
+    """Shared by training and serving so they cannot differ. created_at is in UTC."""
     return [
         int(sku == "stool"),
         int(bool(extra_code)),
@@ -51,8 +46,6 @@ def training_data():
         .order_by("order_id")  # the split depends on row order, so fix it
         .values_list("sku", "extra_code", "channel", "created_at", "prior_orders", "returned")
     )
-    # ponytail: the training set is held in memory; sample or fit out of core
-    # when it no longer fits.
     X, y = [], []
     for *inputs, returned in rows.iterator():
         X.append(feature_row(*inputs))
@@ -61,10 +54,6 @@ def training_data():
 
 
 def train(min_auc):
-    """Save a new version, and activate it if it passes the gate.
-
-    Raises not_enough_data if the history cannot be split and stratified.
-    """
     X, y = training_data()
     try:
         X_train, X_test, y_train, y_test = train_test_split(
@@ -91,7 +80,6 @@ def train(min_auc):
     target = Path(settings.MODEL_DIR, artifact_path)
     target.parent.mkdir(parents=True)
     joblib.dump(model, target)
-    # The artifact exists before the row that points to it.
     saved = ModelVersion.objects.create(
         version=version, metrics=metrics, artifact_path=artifact_path
     )
@@ -115,7 +103,7 @@ def activate_by_name(name):
     version = ModelVersion.objects.filter(version=name).first()
     if version is None:
         raise DomainError("not_found")
-    open_artifact(version)  # never switch to a version that cannot serve
+    open_artifact(version)
     activate(version)
 
 
@@ -138,7 +126,6 @@ def open_artifact(version):
 
 
 def predict_return_risk(email, sku, extra_code, channel, created_at):
-    """Raw request values -> PredictionLog (already saved)."""
     email = cleaning.clean_email(email)
     try:
         sku = cleaning.clean_sku(sku)

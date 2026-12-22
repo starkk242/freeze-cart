@@ -1,7 +1,7 @@
 from rest_framework.exceptions import APIException, ParseError
 from rest_framework.parsers import JSONParser
 
-MAX_BODY_BYTES = 64 * 1024  # the largest valid request is well under 1 KB
+MAX_BODY_BYTES = 64 * 1024
 
 
 class PayloadTooLarge(APIException):
@@ -10,11 +10,7 @@ class PayloadTooLarge(APIException):
 
 
 class SafeJSONParser(JSONParser):
-    """Refuse bodies that would exhaust memory or the stack.
-
-    A body without a Content-Length is read as empty by Django, so the header is
-    enough to bound what is read.
-    """
+    """Django reads a body without Content-Length as empty, so the header is enough."""
 
     def parse(self, stream, media_type=None, parser_context=None):
         if int(parser_context["request"].META.get("CONTENT_LENGTH") or 0) > MAX_BODY_BYTES:

@@ -115,7 +115,6 @@ class ModelTests(TestCase):
             self.assertTrue(0 <= metrics[name] <= 1)
 
     def test_training_and_serving_count_prior_orders_the_same_way(self):
-        # Two orders at one instant are not earlier than each other.
         twin = HistoricalOrder.objects.filter(email="ada@example.com").latest("created_at")
         twin.pk, twin.order_id = None, "H9999"
         twin.save()
@@ -133,7 +132,6 @@ class ModelTests(TestCase):
         old, new = ModelVersion.objects.order_by("id")
         call_command("activate_model", old.version, stdout=StringIO())
         self.assertEqual(self.predict()["modelVersion"], old.version)
-        # A version that cannot be loaded, or does not exist, must not take over.
         Path(settings.MODEL_DIR, new.artifact_path).write_bytes(b"corrupt")
         with self.assertLogs("returns.ml", "ERROR"), self.assertRaises(CommandError):
             call_command("activate_model", new.version)

@@ -9,8 +9,6 @@ logger = logging.getLogger(__name__)
 
 
 class DomainError(Exception):
-    """A rule was broken. Services raise it with a code and know nothing of HTTP."""
-
     def __init__(self, code):
         super().__init__(code)
         self.code = code

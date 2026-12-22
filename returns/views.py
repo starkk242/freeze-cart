@@ -9,8 +9,6 @@ from . import ml
 
 
 class PredictionInput(serializers.Serializer):
-    """Shape only; the values are judged by returns.cleaning."""
-
     email = serializers.CharField(allow_blank=True)
     sku = serializers.CharField(allow_blank=True)
     extraCode = serializers.CharField(allow_blank=True, allow_null=True, default=None)

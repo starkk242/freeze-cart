@@ -1,5 +1,3 @@
-"""Real overlap on real row locks: threads with their own database connections."""
-
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,11 +10,7 @@ from shop.models import Cart, CartLine, Order, OrderLine, PaymentAttempt, Produc
 
 
 def run_overlapping(locked_row, *calls):
-    """Hold locked_row until every call is blocked in Postgres, then let them race.
-
-    A bare thread start could finish one call before the other begins and prove
-    nothing; here all of them are inside their transaction at the same time.
-    """
+    """Release the calls only once all are blocked, so they truly overlap."""
 
     def run(call):
         try:

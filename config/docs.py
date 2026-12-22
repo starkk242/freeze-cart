@@ -3,7 +3,6 @@ from drf_spectacular.utils import OpenApiExample, OpenApiResponse, extend_schema
 
 
 def docs(summary, *, returns, status=200, body=None, sample=None, errors=None):
-    """Describe one endpoint for Swagger. errors maps an HTTP status to its codes."""
     examples = [
         OpenApiExample("Response", value=returns, response_only=True, status_codes=[str(status)])
     ]

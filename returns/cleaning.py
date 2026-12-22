@@ -1,5 +1,3 @@
-"""Rules for one historical order. The importer and the prediction API share them."""
-
 import re
 
 from config.errors import DomainError
@@ -63,7 +61,6 @@ def clean_channel(raw):
 
 
 def clean_row(row):
-    """CSV fields -> values in the same order. The first failed check raises."""
     order_id, email, sku, extra, channel, created_at, total, returned = row
     email = clean_email(email)
     sku = clean_sku(sku)

@@ -13,8 +13,6 @@ COLUMNS = [
     "order_id", "email", "sku", "extra_code", "channel", "created_at", "total_cents", "returned",
 ]  # fmt: skip
 
-# Arrays keep each batch to one round trip and one short statement. rowcount /
-# RETURNING report exactly what was new, even with another import running.
 MARK_SEEN = """
     INSERT INTO import_seen SELECT unnest(%s::text[])
     ON CONFLICT DO NOTHING RETURNING order_id
@@ -30,11 +28,7 @@ INSERT_ORDERS = f"""
 
 
 def import_history(path, rejects_path, batch_size=5000):
-    """Stream the file into HistoricalOrder. Memory use is bounded by batch_size.
-
-    Batches commit one by one, so an interrupted import is resumed by running
-    it again: rows already stored are skipped.
-    """
+    """Stream the file in batches that commit one by one; a rerun resumes it."""
     if Path(path).resolve() == Path(rejects_path).resolve():
         raise ValueError("the rejects file would overwrite the input file")
 
@@ -54,7 +48,7 @@ def import_history(path, rejects_path, batch_size=5000):
             rejects = csv.writer(rejects_file, lineterminator="\n")
             rejects.writerow([*COLUMNS, "reason"])
 
-            for batch in batched(filter(None, rows), batch_size):  # filter: blank lines
+            for batch in batched(filter(None, rows), batch_size):
                 reset_queries()  # with DEBUG on, Django keeps past queries in memory
                 batch = [pad(row) for row in batch]
                 cursor.execute(MARK_SEEN, [[row[0] for row in batch]])
@@ -83,5 +77,4 @@ def import_history(path, rejects_path, batch_size=5000):
 
 
 def pad(row):
-    """Exactly one value per column, so a short row fails a check instead of crashing."""
     return (row + [""] * len(COLUMNS))[: len(COLUMNS)]

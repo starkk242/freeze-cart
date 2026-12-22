@@ -22,7 +22,7 @@ Status = PaymentAttempt.Status
 
 
 def _get(queryset, pk):
-    if "\0" in str(pk):  # Postgres text cannot hold it, so nothing can match
+    if "\0" in str(pk):
         raise DomainError("not_found")
     try:
         return queryset.get(pk=pk)
@@ -42,7 +42,6 @@ def get_product(sku):
 def set_cart_line(cart_id, sku, qty):
     if qty < 0:
         raise DomainError("invalid_cart")
-    # Same lock as begin_payment, so a snapshot never sees a half-made change.
     cart = _get(Cart.objects.select_for_update(), cart_id)
     if qty == 0:
         cart.lines.filter(sku=sku).delete()

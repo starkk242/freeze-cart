@@ -3,12 +3,7 @@ from django.http import JsonResponse
 
 
 def health_middleware(get_response):
-    """Answer probes before host checks and HTTPS redirects.
-
-    Load balancers probe by IP address over plain HTTP. /livez says the process
-    runs (restart it if not); /healthz says it can also reach its database (stop
-    sending it traffic if not).
-    """
+    """Answer before host checks and HTTPS redirects: load balancers probe by IP."""
 
     def middleware(request):
         if request.path == "/livez":

@@ -23,15 +23,12 @@ SILENCED_SYSTEM_CHECKS = ["security.W003", "security.W005", "security.W021"]
 # The endpoint trusts the caller's clock, so turn it off on a public deployment.
 EXPIRE_ENDPOINT = os.environ.get("EXPIRE_ENDPOINT", "1") == "1"
 
-# Set DJANGO_HTTPS=1 behind a TLS proxy that overwrites X-Forwarded-Proto.
 if os.environ.get("DJANGO_HTTPS") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
-    # Browsers remember this, so start short; raise it once HTTPS is proven.
     SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
 
 ROOT_URLCONF = "config.urls"
-# Only the Swagger page needs templates.
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 WSGI_APPLICATION = "config.wsgi.application"
 
@@ -47,10 +44,6 @@ DATABASES = {
         # connection, so there it would only leak them.
         "CONN_MAX_AGE": 0 if DEBUG else 60,
         "CONN_HEALTH_CHECKS": True,
-        # A request stuck behind a row lock gives up with a 503 instead of
-        # tying up a worker for good.
-        # Web servers also set POSTGRES_STATEMENT_TIMEOUT_MS; imports, training
-        # and migrations may run long.
         "OPTIONS": {
             "connect_timeout": 5,
             "options": "-c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000"
@@ -60,7 +53,6 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# Trained model artifacts. Must be storage every app server can read.
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", BASE_DIR / "artifacts"))
 
 USE_TZ = True
@@ -76,7 +68,6 @@ LOGGING = {
     "loggers": {"django": {"handlers": [], "level": "INFO", "propagate": True}},
 }
 
-# Customer accounts are out of scope, so there is no authentication.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [],
     "DEFAULT_PERMISSION_CLASSES": [],
@@ -90,6 +81,6 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Freeze the cart",
     "DESCRIPTION": 'Every error answers `{"error": "<code>"}`.',
     "VERSION": "1.0.0",
-    "SCHEMA_PATH_PREFIX": "/api/",  # group endpoints by what follows it
+    "SCHEMA_PATH_PREFIX": "/api/",
     "SERVE_INCLUDE_SCHEMA": False,
 }

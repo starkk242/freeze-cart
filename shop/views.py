@@ -8,7 +8,6 @@ from config.timeparse import parse_utc
 
 from . import services
 
-# Example lines shown in Swagger.
 LINES = [{"sku": "lamp", "name": "Maple lamp", "unitPriceCents": 8000, "qty": 1}]
 
 

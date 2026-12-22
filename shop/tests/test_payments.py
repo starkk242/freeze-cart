@@ -67,7 +67,6 @@ class PaymentTests(ApiTestCase):
         self.assertEqual(self.begin(cart_id), attempt)
         self.assertEqual(self.stock("lamp"), 4)
 
-        # Neither a catalogue change nor a posted body may leak into the order.
         Product.objects.filter(sku="lamp").update(unit_price_cents=1, name="Renamed")
         order = self.post(
             f"/api/payments/{attempt['id']}/complete/", {"lines": [{"sku": "bulb", "qty": 5}]}
@@ -194,7 +193,6 @@ class PaymentTests(ApiTestCase):
 
 class OperationsTests(ApiTestCase):
     def test_health(self):
-        # Probes come by IP address, which is not in ALLOWED_HOSTS.
         for path in ("/healthz", "/livez"):
             response = self.client.get(path, HTTP_HOST="10.0.0.7")
             self.assertEqual((response.status_code, response.json()), (200, {"status": "ok"}))

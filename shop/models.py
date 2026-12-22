@@ -43,7 +43,6 @@ class PaymentAttempt(models.Model):
     )
     status = models.CharField(max_length=16, choices=Status, default=Status.PENDING)
     amount_cents = models.PositiveBigIntegerField()
-    # [{"sku", "name", "unitPriceCents", "qty"}], written once by begin_payment.
     snapshot = models.JSONField()
     hold_expires_at = models.DateTimeField()
 
@@ -64,7 +63,6 @@ class PaymentAttempt(models.Model):
 
 class Order(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # OneToOne is the required UNIQUE constraint on the attempt id.
     attempt = models.OneToOneField(PaymentAttempt, on_delete=models.PROTECT, related_name="order")
 
 

@@ -60,7 +60,6 @@ class ImportTests(TestCase):
 
         ada = HistoricalOrder.objects.get(order_id="H0003")
         self.assertEqual((ada.email, ada.extra_code), ("ada@example.com", None))
-        # The first H0008 wins, not the later duplicate.
         self.assertEqual(HistoricalOrder.objects.get(order_id="H0008").email, "eli@example.com")
 
     def test_first_failed_check_wins_and_values_are_normalised(self):
@@ -74,7 +73,7 @@ class ImportTests(TestCase):
             ["6", "a@b.c", "lamp", "", "fax", "2026-01-01T00:00:00Z", "8000", "maybe"],
             ["7", "a@b.c", "lamp", "", "fax", "2026-01-01T00:00:00Z", "8000", "0"],
             ["1", *good],  # the earlier line counts even though it was rejected
-            ["8", "a@b.c"],  # short row
+            ["8", "a@b.c"],
             [
                 "9",
                 "A@B.c",

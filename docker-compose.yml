@@ -29,7 +29,6 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      # -h forces TCP: the image's init-time server only listens on the socket.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U shop -d shop"]
       interval: 1s
       timeout: 3s
@@ -44,7 +43,6 @@ services:
   app:
     <<: *app
     restart: unless-stopped
-    # gunicorn needs 30 s to finish requests in flight.
     stop_grace_period: 35s
     ports:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
