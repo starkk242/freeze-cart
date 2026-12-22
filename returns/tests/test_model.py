@@ -78,15 +78,21 @@ class ModelTests(TestCase):
 
     def test_prediction_writes_one_log_row(self):
         train(0)
-        body = self.predict(email=" ADA@example.com", sku="stool", extraCode="cushion")
+        # The instant of ada's last order, which is therefore not a prior one.
+        body = self.predict(
+            email=" ADA@example.com",
+            sku="stool",
+            extraCode="cushion",
+            createdAt="2026-06-23T00:50:00+02:00",
+        )
         self.assertTrue(0 <= body["probability"] <= 1)
         log = PredictionLog.objects.get()
         self.assertTrue(log.model_version.is_active)
         self.assertEqual(
             body, {"probability": log.probability, "modelVersion": log.model_version.version}
         )
-        # Four imported orders for ada: H0003, H0046, H0063, H0102.
-        self.assertEqual([log.features[name] for name in FEATURES], [1, 1, 1, 0, 22, 4])
+        # hour is in UTC; the earlier orders are H0003, H0046 and H0102.
+        self.assertEqual([log.features[name] for name in FEATURES], [1, 1, 1, 0, 22, 3])
 
     def test_errors(self):
         self.assertEqual(self.active().status_code, 404)
@@ -103,6 +109,8 @@ class ModelTests(TestCase):
         metrics = self.active().json()["metrics"]
         self.assertEqual((metrics["rows"], metrics["trainRows"]), (112, 89))
         self.assertEqual(metrics["features"], FEATURES)
+        # Fixed by random_state=0 and the row order: 75 of 112 pairs ranked correctly.
+        self.assertAlmostEqual(metrics["holdoutAuc"], 75 / 112)
         for name in ("holdoutAccuracy", "baselineAccuracy", "holdoutAuc"):
             self.assertTrue(0 <= metrics[name] <= 1)
 

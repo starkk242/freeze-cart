@@ -137,11 +137,13 @@ class PaymentTests(ApiTestCase):
 
     def test_cart_lines_upsert_and_remove(self):
         cart_id = self.cart_with(lamp=1, bulb=2)
+        updated_at = Cart.objects.get(pk=cart_id).updated_at
         self.assertEqual(
             self.put_line(cart_id, "lamp", 3),
             {"id": cart_id, "lines": [{"sku": "lamp", "qty": 3}, {"sku": "bulb", "qty": 2}]},
         )
         self.assertEqual(self.put_line(cart_id, "lamp", 0)["lines"], [{"sku": "bulb", "qty": 2}])
+        self.assertGreater(Cart.objects.get(pk=cart_id).updated_at, updated_at)
         self.assertEqual(self.put_line(cart_id, "lamp", -1, 400), {"error": "invalid_cart"})
 
     def test_missing_things_and_bad_bodies(self):
@@ -151,14 +153,19 @@ class PaymentTests(ApiTestCase):
             self.put_line(bad_id, "lamp", 1, 404)
             self.post(f"/api/payments/{bad_id}/complete/", status=404)
         self.assertEqual(self.client.get("/api/catalog/nope").json(), {"error": "not_found"})
-        for body in ({}, {"now": "2026-06-01"}, {"now": "2026-06-01T12:00:00"}):
+        for body in (
+            {},
+            {"now": "2026-06-01"},
+            {"now": "2026-06-01T12:00:00"},
+            {"now": "0001-01-01T00:00:00+14:00"},
+        ):
             self.assertEqual(
                 self.post("/api/payments/expire/", body, 400), {"error": "invalid_request"}
             )
         self.assertEqual(self.client.get("/api/catalog/%00").status_code, 404)
 
     def test_expire_holds_command_sweeps_due_holds_only(self):
-        old, new = self.begin(self.cart_with(lamp=1)), self.begin(self.cart_with(lamp=1))
+        old, new = self.begin(self.cart_with(lamp=2)), self.begin(self.cart_with(lamp=1))
         PaymentAttempt.objects.filter(pk=old["id"]).update(
             hold_expires_at=timezone.now() - timedelta(seconds=1)
         )

@@ -131,6 +131,13 @@ class ImportTests(TestCase):
             call_command("import_history", path, rejects=path)
         self.assertEqual(path.read_text(), "keep me")
 
+    def test_wrong_header_stops_before_anything_is_written(self):
+        path = self.dir / "in.csv"
+        path.write_text("order_id,email\n1,a@b.c\n")
+        with self.assertRaisesMessage(CommandError, "expected the header"):
+            call_command("import_history", path, rejects=self.rejects)
+        self.assertFalse(self.rejects.exists())
+
     def test_unstorable_email_rejects_the_row_not_the_import(self):
         rest = ["lamp", "", "web", "2026-01-01T00:00:00Z", "8000", "0"]
         result = self.import_rows(
