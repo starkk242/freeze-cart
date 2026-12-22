@@ -37,7 +37,12 @@ def run_overlapping(locked_row, *calls):
                     raise AssertionError(f"only {waiting} of {len(calls)} calls blocked")
                 time.sleep(0.01)
                 with connection.cursor() as cursor:
-                    cursor.execute("SELECT count(DISTINCT pid) FROM pg_locks WHERE NOT granted")
+                    # Postgres caches this view for the length of a transaction.
+                    cursor.execute("SELECT pg_stat_clear_snapshot()")
+                    cursor.execute(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
                     waiting = cursor.fetchone()[0]
         return [future.result(timeout=10) for future in futures]
 
