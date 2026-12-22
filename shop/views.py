@@ -21,6 +21,10 @@ class ExpireInput(serializers.Serializer):
     now = serializers.CharField()
 
 
+def line_json(sku, name, unit_price_cents, qty):
+    return {"sku": sku, "name": name, "unitPriceCents": unit_price_cents, "qty": qty}
+
+
 def validated(serializer_class, request):
     serializer = serializer_class(data=request.data)
     serializer.is_valid(raise_exception=True)
@@ -56,7 +60,10 @@ class BeginPaymentView(APIView):
                 "status": attempt.status,
                 "amountCents": attempt.amount_cents,
                 "holdExpiresAt": attempt.hold_expires_at.isoformat(),
-                "lines": attempt.snapshot,
+                "lines": [
+                    line_json(s["sku"], s["name"], s["unitPriceCents"], s["qty"])
+                    for s in attempt.snapshot
+                ],
             }
         )
 
@@ -71,12 +78,7 @@ class CompletePaymentView(APIView):
                 "attemptId": str(order.attempt_id),
                 "amountCents": order.attempt.amount_cents,
                 "lines": [
-                    {
-                        "sku": line.sku,
-                        "name": line.name,
-                        "unitPriceCents": line.unit_price_cents,
-                        "qty": line.qty,
-                    }
+                    line_json(line.sku, line.name, line.unit_price_cents, line.qty)
                     for line in order.lines.all()
                 ],
             }
