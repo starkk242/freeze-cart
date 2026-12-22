@@ -6,4 +6,5 @@ urlpatterns = [
     path("carts/", views.CartsView.as_view()),
     path("carts/<str:cart_id>/lines/", views.CartLinesView.as_view()),
     path("catalog/<str:sku>", views.CatalogView.as_view()),
+    path("payments/begin/", views.BeginPaymentView.as_view()),
 ]

@@ -44,3 +44,45 @@ def set_cart_line(cart_id, sku, qty):
         CartLine.objects.update_or_create(cart=cart, sku=sku, defaults={"qty": qty})
     cart.save(update_fields=["updated_at"])
     return cart
+
+
+@transaction.atomic
+def begin_payment(cart_id):
+    cart = _get(Cart.objects.select_for_update(), cart_id)
+
+    # Before any cart check: once a hold exists, later cart edits are irrelevant.
+    pending = cart.attempts.filter(status=Status.PENDING).first()
+    if pending:
+        return pending
+
+    lines = list(cart.lines.all())
+    if not lines:
+        raise DomainError("empty_cart")
+    products = {
+        p.sku: p
+        for p in Product.objects.select_for_update()
+        .filter(sku__in=[line.sku for line in lines])
+        .order_by("sku")
+    }
+    if any(line.qty < 1 or line.sku not in products for line in lines):
+        raise DomainError("invalid_cart")
+    if any(products[line.sku].stock < line.qty for line in lines):
+        raise DomainError("insufficient_stock")
+
+    snapshot = [
+        {
+            "sku": line.sku,
+            "name": products[line.sku].name,
+            "unitPriceCents": products[line.sku].unit_price_cents,
+            "qty": line.qty,
+        }
+        for line in lines
+    ]
+    for line in lines:
+        Product.objects.filter(sku=line.sku).update(stock=F("stock") - line.qty)
+    return PaymentAttempt.objects.create(
+        cart=cart,
+        amount_cents=sum(s["unitPriceCents"] * s["qty"] for s in snapshot),
+        snapshot=snapshot,
+        hold_expires_at=timezone.now() + HOLD,
+    )

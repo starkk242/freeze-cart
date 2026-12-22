@@ -45,3 +45,17 @@ class CatalogView(APIView):
         return Response(
             {"sku": p.sku, "name": p.name, "unitPriceCents": p.unit_price_cents, "stock": p.stock}
         )
+
+
+class BeginPaymentView(APIView):
+    def post(self, request):
+        attempt = services.begin_payment(validated(BeginInput, request)["cartId"])
+        return Response(
+            {
+                "id": str(attempt.id),
+                "status": attempt.status,
+                "amountCents": attempt.amount_cents,
+                "holdExpiresAt": attempt.hold_expires_at.isoformat(),
+                "lines": attempt.snapshot,
+            }
+        )
