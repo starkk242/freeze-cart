@@ -165,8 +165,15 @@ class PaymentTests(ApiTestCase):
             )
         self.assertEqual(self.client.get("/api/catalog/%00").status_code, 404)
 
+    def test_expiry_works_through_every_batch(self):
+        for _ in range(5):
+            self.begin(self.cart_with(lamp=1))
+        with patch("shop.services.EXPIRE_BATCH", 2):
+            self.assertEqual(services.expire_holds(timezone.now() + timedelta(hours=1)), 5)
+        self.assertEqual(self.stock("lamp"), 5)
+
     def test_unreadable_json_is_a_client_error(self):
-        for body in ("{", "[" * 100_000):
+        for body in ("{", "[" * 50_000):
             response = self.client.post(
                 "/api/payments/begin/", body, content_type="application/json"
             )
@@ -187,7 +194,16 @@ class PaymentTests(ApiTestCase):
 
 class OperationsTests(ApiTestCase):
     def test_health(self):
-        self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
+        # Probes come by IP address, which is not in ALLOWED_HOSTS.
+        for path in ("/healthz", "/livez"):
+            response = self.client.get(path, HTTP_HOST="10.0.0.7")
+            self.assertEqual((response.status_code, response.json()), (200, {"status": "ok"}))
+        with patch("config.health.connection.cursor", side_effect=OperationalError):
+            self.assertEqual(self.client.get("/healthz").status_code, 503)
+            self.assertEqual(self.client.get("/livez").status_code, 200)
+
+    def test_oversized_body_is_refused(self):
+        self.assertEqual(self.begin("x" * 70_000, 413), {"error": "payload_too_large"})
 
     def test_every_endpoint_is_documented(self):
         out = StringIO()
@@ -197,7 +213,6 @@ class OperationsTests(ApiTestCase):
         self.assertEqual(
             set(json.loads(out.getvalue())["paths"]),
             {
-                "/healthz",
                 "/api/carts/",
                 "/api/carts/{cart_id}/lines/",
                 "/api/catalog/{sku}",

@@ -127,6 +127,20 @@ class ModelTests(TestCase):
         ]
         self.assertEqual([row[FEATURES.index("prior_orders")] for row in X], expected)
 
+    def test_rollback_command(self):
+        train(0)
+        train(0)
+        old, new = ModelVersion.objects.order_by("id")
+        call_command("activate_model", old.version, stdout=StringIO())
+        self.assertEqual(self.predict()["modelVersion"], old.version)
+        # A version that cannot be loaded, or does not exist, must not take over.
+        Path(settings.MODEL_DIR, new.artifact_path).write_bytes(b"corrupt")
+        with self.assertLogs("returns.ml", "ERROR"), self.assertRaises(CommandError):
+            call_command("activate_model", new.version)
+        with self.assertRaisesMessage(CommandError, "not_found"):
+            call_command("activate_model", "nope")
+        self.assertEqual(self.predict()["modelVersion"], old.version)
+
     def test_missing_artifact_answers_503(self):
         train(0)
         ModelVersion.objects.update(artifact_path="gone")
