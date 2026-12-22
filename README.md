@@ -107,7 +107,7 @@ python manage.py test              # against the Compose Postgres
 - `PUT lines` accepts an unknown sku, which `begin_payment` then rejects as
   `invalid_cart`. A negative qty is refused immediately with the same code.
 - `duplicate_order_id` also applies when the earlier line was itself rejected.
-- Values are trimmed only where the brief says so.
+- Values are trimmed only where the brief says so, so `H0001` and `H0001 ` are two order ids.
 - An email over 254 characters is `invalid_email`: the index could not store it.
 - Creating a cart answers 201; every other success answers 200.
 - Malformed input that has no code in the brief answers 400: `invalid_request`, or for
@@ -121,14 +121,19 @@ python manage.py test              # against the Compose Postgres
 - There is no authentication (out of scope). `POST /api/payments/expire/` trusts the
   caller's `now`, as specified; set `EXPIRE_ENDPOINT=0` to remove it.
 
+## Commit history
+
+The first 33 commits share a timestamp because I had the first working version split into
+small steps afterwards. Later commits were made as the work happened.
+
 ## AI tools
 
 - **Claude Code (Claude Opus 5.6)** wrote the code, tests, README and DESIGN.md from the
   brief, and ran the checks.
 - **My part** was directing and challenging it. On the design, I pressed on why this is
   one app and not microservices, how it would be deployed and rolled back, and what leaving
-  out authentication exposes. The outcome is in DESIGN.md under "One app, two modules". On
-  the code, my requests led to:
+  out authentication exposes. The outcome is at the top of DESIGN.md
+  and under "Deploy" above. On the code, my requests led to:
   - a production-level check and a second pass over the brief: the `expire_holds` command
     and its sweeper, safer import and training failures, JSON errors, logging and `/healthz`
   - a review of the tests: stricter checks on restocking, UTC hours, tied order times and
