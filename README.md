@@ -4,7 +4,7 @@ A cart whose payment is taken from a frozen snapshot, plus an order-history
 import and a versioned return-risk model. The reasoning is in [DESIGN.md](DESIGN.md).
 
 - Python 3.12 or newer (tested on 3.12 and 3.14), Django 5.2, DRF, PostgreSQL 17, scikit-learn
-- **Time spent: TODO hours**
+- **Time spent:** about 1.5 hours, working with Claude Code (see [AI tools](#ai-tools))
 
 ## Setup
 
@@ -100,7 +100,13 @@ python manage.py test              # against the Compose Postgres
 
 ## AI tools
 
-- **Claude Code (Claude Opus 5.6)** wrote the first version of the code, tests,
-  README and DESIGN.md from the brief.
-- **TODO: what I reviewed, changed or wrote myself.**
-- **TODO: one place where I disagreed with the output, and why.**
+- **Claude Code (Claude Opus 5.6)** wrote the code, tests, README and DESIGN.md from the
+  brief, and ran the checks.
+- **My part** was directing and challenging it. I asked for a production-level check, a
+  second pass over the brief, a review of whether the tests were any good, and Swagger. I
+  also questioned the architecture (why not microservices, why no authentication).
+- **Where I disagreed:** it called the first version finished and I did not accept that.
+  Its tests passed, but the second pass found that nothing ever ran `expire_holds`, so
+  abandoned carts would have held stock forever, and that one malformed email could stop a
+  whole import. Later the tests had 97% coverage, yet missed 5 of 22 bugs planted on
+  purpose. Passing tests and high coverage were not enough evidence, so both were fixed.
