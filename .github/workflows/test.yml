@@ -9,8 +9,8 @@ jobs:
       matrix:
         python: ["3.12", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -18,3 +18,19 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py test
+
+  production:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: pipx run pip-audit -r requirements.txt --no-deps --disable-pip
+      - name: Start the production stack
+        run: docker compose --profile app up -d --build --wait app sweeper
+      - run: docker compose exec -T -e DJANGO_HTTPS=1 app python manage.py check --deploy --fail-level WARNING
+      - name: Import, train and predict
+        run: |
+          docker compose exec -T app python manage.py import_history order_history.csv --rejects /tmp/rejects.csv
+          docker compose exec -T app python manage.py train_return_model
+          curl -fsS localhost:8000/api/models/active
+      - if: failure()
+        run: docker compose --profile app logs
