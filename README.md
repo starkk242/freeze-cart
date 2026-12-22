@@ -102,9 +102,13 @@ python manage.py test              # against the Compose Postgres
 
 - **Claude Code (Claude Opus 5.6)** wrote the code, tests, README and DESIGN.md from the
   brief, and ran the checks.
-- **My part** was directing and challenging it. I asked for a production-level check, a
-  second pass over the brief, a review of whether the tests were any good, and Swagger. I
-  also questioned the architecture (why not microservices, why no authentication).
+- **My part** was directing and challenging it. I questioned the architecture (why not
+  microservices, why no authentication), and my requests led to these code changes:
+  - a production-level check and a second pass over the brief: the `expire_holds` command
+    and its sweeper, safer import and training failures, JSON errors, logging and `/healthz`
+  - a review of the tests: stricter checks on restocking, UTC hours, tied order times and
+    the training split, plus a coverage measurement
+  - an API that can be tried from the browser: Swagger, in development only
 - **Where I disagreed:** it called the first version finished and I did not accept that.
   Its tests passed, but the second pass found that nothing ever ran `expire_holds`, so
   abandoned carts would have held stock forever, and that one malformed email could stop a
