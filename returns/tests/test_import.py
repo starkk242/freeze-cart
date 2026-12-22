@@ -7,7 +7,8 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.management import CommandError, call_command
-from django.test import TestCase
+from django.db import connection
+from django.test import TestCase, override_settings
 
 from returns.importer import COLUMNS, import_history
 from returns.models import HistoricalOrder
@@ -129,3 +130,16 @@ class ImportTests(TestCase):
         with self.assertRaises(CommandError):
             call_command("import_history", path, rejects=path)
         self.assertEqual(path.read_text(), "keep me")
+
+    def test_unstorable_email_rejects_the_row_not_the_import(self):
+        rest = ["lamp", "", "web", "2026-01-01T00:00:00Z", "8000", "0"]
+        result = self.import_rows(
+            ["1", "a\0@b.c", *rest], ["2", "x" * 9000 + "@b.c", *rest], ["3", "a@b.c", *rest]
+        )
+        self.assertEqual((result["created"], result["rejected"]), (1, {"invalid_email": 2}))
+
+    @override_settings(DEBUG=True)
+    def test_debug_mode_does_not_accumulate_queries(self):
+        rest = ["a@b.c", "lamp", "", "web", "2026-01-01T00:00:00Z", "8000", "0"]
+        self.import_rows(*([i, *rest] for i in range(20)), batch_size=1)
+        self.assertLess(len(connection.queries_log), 5)

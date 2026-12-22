@@ -3,7 +3,7 @@ from collections import Counter
 from itertools import batched
 from pathlib import Path
 
-from django.db import connection
+from django.db import connection, reset_queries
 
 from config.errors import DomainError
 
@@ -55,6 +55,7 @@ def import_history(path, rejects_path, batch_size=5000):
             rejects.writerow([*COLUMNS, "reason"])
 
             for batch in batched(filter(None, rows), batch_size):  # filter: blank lines
+                reset_queries()  # with DEBUG on, Django keeps past queries in memory
                 batch = [pad(row) for row in batch]
                 cursor.execute(MARK_SEEN, [[row[0] for row in batch]])
                 first_seen = {order_id for (order_id,) in cursor.fetchall()}
@@ -71,7 +72,9 @@ def import_history(path, rejects_path, batch_size=5000):
                         rejects.writerow([*row, exc.code])
 
                 if valid:
-                    cursor.execute(INSERT_ORDERS, [list(column) for column in zip(*valid)])
+                    cursor.execute(
+                        INSERT_ORDERS, [list(column) for column in zip(*valid, strict=True)]
+                    )
                     created += cursor.rowcount
                     skipped += len(valid) - cursor.rowcount
 
