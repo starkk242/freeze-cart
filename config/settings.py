@@ -25,6 +25,9 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Trained model artifacts. Must be storage every app server can read.
+MODEL_DIR = Path(os.environ.get("MODEL_DIR", BASE_DIR / "artifacts"))
+
 USE_TZ = True
 TIME_ZONE = "UTC"
 
