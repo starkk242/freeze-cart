@@ -1,0 +1,47 @@
+from rest_framework import serializers
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from config.errors import DomainError
+from config.timeparse import parse_utc
+
+from . import services
+
+
+class LineInput(serializers.Serializer):
+    sku = serializers.CharField(max_length=64)
+    qty = serializers.IntegerField(max_value=2**31 - 1)
+
+
+class BeginInput(serializers.Serializer):
+    cartId = serializers.CharField()
+
+
+class ExpireInput(serializers.Serializer):
+    now = serializers.CharField()
+
+
+def validated(serializer_class, request):
+    serializer = serializer_class(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    return serializer.validated_data
+
+
+class CartsView(APIView):
+    def post(self, request):
+        return Response({"id": str(services.create_cart().id)}, status=201)
+
+
+class CartLinesView(APIView):
+    def put(self, request, cart_id):
+        cart = services.set_cart_line(cart_id, **validated(LineInput, request))
+        lines = [{"sku": line.sku, "qty": line.qty} for line in cart.lines.all()]
+        return Response({"id": str(cart.id), "lines": lines})
+
+
+class CatalogView(APIView):
+    def get(self, request, sku):
+        p = services.get_product(sku)
+        return Response(
+            {"sku": p.sku, "name": p.name, "unitPriceCents": p.unit_price_cents, "stock": p.stock}
+        )
