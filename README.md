@@ -1,0 +1,102 @@
+# Freeze the cart
+
+A cart whose payment is taken from a frozen snapshot, plus an order-history
+import and a versioned return-risk model. The reasoning is in [DESIGN.md](DESIGN.md).
+
+- Python 3.12 or newer (tested on 3.12 and 3.14), Django 5.2, DRF, PostgreSQL 17, scikit-learn
+- **Time spent: TODO hours**
+
+## Setup
+
+Needs Docker and Python 3.12.
+
+```sh
+docker compose up -d --wait        # Postgres on localhost:5433
+python3.12 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate           # also seeds the catalogue
+python manage.py import_history order_history.csv
+python manage.py train_return_model
+```
+
+If 5433 is taken, `export POSTGRES_PORT=5434` before the first command; Compose
+and Django both read it.
+
+## Run
+
+```sh
+python manage.py runserver         # http://127.0.0.1:8000
+```
+
+```sh
+curl -X POST localhost:8000/api/carts/
+curl -X POST localhost:8000/api/predictions/return-risk -H 'Content-Type: application/json' \
+  -d '{"email":"new@example.com","sku":"lamp","extraCode":null,"channel":"app","createdAt":"2026-07-01T22:15:00Z"}'
+```
+
+## Run it as in production
+
+```sh
+docker compose --profile app up -d --build --wait app sweeper   # port 8000, or $APP_PORT
+docker compose exec app python manage.py import_history order_history.csv --rejects /tmp/rejects.csv
+docker compose exec app python manage.py train_return_model
+```
+
+This runs the migrations, gunicorn as a non-root user with `DEBUG` off, and a sweeper that
+expires due holds every minute. `GET /healthz` checks the database. Outside this Compose
+file, set `DJANGO_SECRET_KEY` (required), `DJANGO_ALLOWED_HOSTS`, the `POSTGRES_*` variables,
+and `DJANGO_HTTPS=1` when behind a TLS proxy.
+
+## Test
+
+```sh
+python manage.py test              # against the Compose Postgres
+```
+
+## Layout
+
+| Path | What |
+|---|---|
+| `shop/services.py` | cart, snapshot, stock and payment rules |
+| `returns/cleaning.py`, `returns/importer.py` | row checks (shared with the API); streaming import |
+| `returns/ml.py` | features, training, activation gate, prediction |
+| `*/views.py` | JSON in and out only |
+| `config/errors.py` | error code to HTTP status |
+
+## Commands
+
+- `import_history PATH [--rejects rejects.csv]` creates 112 rows from the supplied
+  file and rejects 10. A second run creates 0 and skips 112.
+- `train_return_model [--min-auc 0.60]` writes to `artifacts/` (or `$MODEL_DIR`). It
+  exits with 1 if the new version is saved but not activated.
+- `expire_holds` expires the holds that are due now. The sweeper runs it.
+
+## Where the brief left room
+
+- A pending attempt is returned **before** the cart is checked. Otherwise a cart
+  emptied, or stock used up, after the first begin would turn the second into an error.
+- `status` alone decides whether an attempt has expired. A hold that is past its time
+  but not yet swept can still be completed, because its stock is still reserved.
+- `PUT lines` accepts an unknown sku, which `begin_payment` then rejects as
+  `invalid_cart`. A negative qty is refused immediately with the same code.
+- `duplicate_order_id` also applies when the earlier line was itself rejected.
+- Values are trimmed only where the brief says so.
+- An email over 254 characters is `invalid_email`: the index could not store it.
+- Creating a cart answers 201; every other success answers 200.
+- Malformed input that has no code in the brief answers 400: `invalid_request`, or for
+  predictions the import's code (`bad_date`, `extra_not_allowed`, ...).
+- Two codes are added for failures: `unavailable` (503, database down or a lock wait over
+  5 seconds) and `model_unavailable` (503, the active version's artifact cannot be read).
+
+## Not included
+
+- There is no authentication (out of scope). `POST /api/payments/expire/` trusts the
+  caller's `now`, as specified, so a real deployment must not expose it publicly.
+
+## AI tools
+
+- **Claude Code (Claude Opus 5.6)** wrote the first version of the code, tests,
+  README and DESIGN.md from the brief.
+- **TODO: what I reviewed, changed or wrote myself.**
+- **TODO: one place where I disagreed with the output, and why.**
