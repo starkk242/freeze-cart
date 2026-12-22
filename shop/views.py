@@ -59,3 +59,25 @@ class BeginPaymentView(APIView):
                 "lines": attempt.snapshot,
             }
         )
+
+
+class CompletePaymentView(APIView):
+    def post(self, request, attempt_id):
+        # request.data is never read, so no body can influence the order.
+        order = services.complete_payment(attempt_id)
+        return Response(
+            {
+                "id": str(order.id),
+                "attemptId": str(order.attempt_id),
+                "amountCents": order.attempt.amount_cents,
+                "lines": [
+                    {
+                        "sku": line.sku,
+                        "name": line.name,
+                        "unitPriceCents": line.unit_price_cents,
+                        "qty": line.qty,
+                    }
+                    for line in order.lines.all()
+                ],
+            }
+        )

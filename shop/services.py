@@ -86,3 +86,29 @@ def begin_payment(cart_id):
         snapshot=snapshot,
         hold_expires_at=timezone.now() + HOLD,
     )
+
+
+@transaction.atomic
+def complete_payment(attempt_id):
+    # The row lock makes overlapping completions (and expire_holds) take turns:
+    # whoever is second reads the status the first one committed.
+    attempt = _get(PaymentAttempt.objects.select_for_update(), attempt_id)
+    if attempt.status == Status.COMPLETED:
+        return attempt.order
+    if attempt.status == Status.EXPIRED:
+        raise DomainError("hold_expired")
+
+    order = Order.objects.create(attempt=attempt)
+    OrderLine.objects.bulk_create(
+        OrderLine(
+            order=order,
+            sku=s["sku"],
+            name=s["name"],
+            unit_price_cents=s["unitPriceCents"],
+            qty=s["qty"],
+        )
+        for s in attempt.snapshot
+    )
+    attempt.status = Status.COMPLETED
+    attempt.save(update_fields=["status"])
+    return order
