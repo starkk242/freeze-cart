@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+/artifacts/
+/rejects.csv
+.DS_Store
