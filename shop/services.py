@@ -18,6 +18,8 @@ Status = PaymentAttempt.Status
 
 
 def _get(queryset, pk):
+    if "\0" in str(pk):  # Postgres text cannot hold it, so nothing can match
+        raise DomainError("not_found")
     try:
         return queryset.get(pk=pk)
     except (queryset.model.DoesNotExist, ValidationError):  # ValidationError: not a UUID

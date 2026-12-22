@@ -1,7 +1,11 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from io import StringIO
 from unittest.mock import patch
 
+from django.core.management import call_command
+from django.db import OperationalError
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from config.errors import DomainError
@@ -151,3 +155,33 @@ class PaymentTests(ApiTestCase):
             self.assertEqual(
                 self.post("/api/payments/expire/", body, 400), {"error": "invalid_request"}
             )
+        self.assertEqual(self.client.get("/api/catalog/%00").status_code, 404)
+
+    def test_expire_holds_command_sweeps_due_holds_only(self):
+        old, new = self.begin(self.cart_with(lamp=1)), self.begin(self.cart_with(lamp=1))
+        PaymentAttempt.objects.filter(pk=old["id"]).update(
+            hold_expires_at=timezone.now() - timedelta(seconds=1)
+        )
+        out = StringIO()
+        call_command("expire_holds", stdout=out)
+        self.assertEqual(out.getvalue().strip(), "expired 1")
+        self.assertEqual(PaymentAttempt.objects.get(pk=new["id"]).status, "pending")
+        self.assertEqual(self.stock("lamp"), 4)
+
+
+class OperationsTests(ApiTestCase):
+    def test_health(self):
+        self.assertEqual(self.client.get("/healthz").json(), {"status": "ok"})
+
+    def test_failures_are_json(self):
+        self.assertEqual(self.client.get("/api/none").json(), {"error": "not_found"})
+        self.client.raise_request_exception = False
+        for error, status, code in (
+            (OperationalError("lock timeout"), 503, "unavailable"),
+            (RuntimeError("bug"), 500, "internal_error"),
+        ):
+            with (
+                patch("shop.services.create_cart", side_effect=error),
+                self.assertLogs(level="ERROR"),
+            ):
+                self.assertEqual(self.post("/api/carts/", status=status), {"error": code})
