@@ -108,6 +108,15 @@ def activate(version):
     ModelVersion.objects.filter(is_active=True).update(is_active=False)
     version.is_active = True
     version.save(update_fields=["is_active"])
+    transaction.on_commit(lambda: logger.info("model %s activated", version.version))
+
+
+def activate_by_name(name):
+    version = ModelVersion.objects.filter(version=name).first()
+    if version is None:
+        raise DomainError("not_found")
+    open_artifact(version)  # never switch to a version that cannot serve
+    activate(version)
 
 
 def active_version():
@@ -118,6 +127,14 @@ def active_version():
 def load_model(path):
     # Safe to cache for the life of the process: a version's artifact never changes.
     return joblib.load(path)
+
+
+def open_artifact(version):
+    try:
+        return load_model(Path(settings.MODEL_DIR, version.artifact_path))
+    except Exception:  # missing, truncated, or pickled by an incompatible release
+        logger.exception("cannot load the artifact of version %s", version.version)
+        raise DomainError("model_unavailable") from None
 
 
 def predict_return_risk(email, sku, extra_code, channel, created_at):
@@ -135,11 +152,7 @@ def predict_return_risk(email, sku, extra_code, channel, created_at):
     version = active_version()
     if version is None:
         raise DomainError("model_not_trained")
-    try:
-        model = load_model(Path(settings.MODEL_DIR, version.artifact_path))
-    except OSError:
-        logger.exception("cannot read the artifact of active version %s", version.version)
-        raise DomainError("model_unavailable") from None
+    model = open_artifact(version)
 
     prior_orders = HistoricalOrder.objects.filter(email=email, created_at__lt=created_at).count()
     row = feature_row(sku, extra_code, channel, created_at, prior_orders)
