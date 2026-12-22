@@ -123,8 +123,8 @@ python manage.py test              # against the Compose Postgres
 
 ## Commit history
 
-The first 33 commits share a timestamp because I had the first working version split into
-small steps afterwards. Later commits were made as the work happened.
+The first 33 commits share a timestamp: the first working version and the first round of
+fixes were split into small steps afterwards. A later round of nine was also committed together.
 
 ## AI tools
 
@@ -132,8 +132,8 @@ small steps afterwards. Later commits were made as the work happened.
   brief, and ran the checks.
 - **My part** was directing and challenging it. On the design, I pressed on why this is
   one app and not microservices, how it would be deployed and rolled back, and what leaving
-  out authentication exposes. The outcome is at the top of DESIGN.md
-  and under "Deploy" above. On the code, my requests led to:
+  out authentication exposes. The outcome is at the
+  top of DESIGN.md and under "Deploy" above. On the code, my requests led to:
   - a production-level check and a second pass over the brief: the `expire_holds` command
     and its sweeper, safer import and training failures, JSON errors, logging and `/healthz`
   - a review of the tests: stricter checks on restocking, UTC hours, tied order times and
