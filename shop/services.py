@@ -1,3 +1,4 @@
+import logging
 from collections import Counter
 from datetime import timedelta
 
@@ -10,7 +11,10 @@ from config.errors import DomainError
 
 from .models import Cart, CartLine, Order, OrderLine, PaymentAttempt, Product
 
+logger = logging.getLogger(__name__)
+
 HOLD = timedelta(minutes=15)
+EXPIRE_BATCH = 500
 Status = PaymentAttempt.Status
 
 # Lock order everywhere: cart or attempt first, then products by sku. Keeping
@@ -113,17 +117,26 @@ def complete_payment(attempt_id):
     )
     attempt.status = Status.COMPLETED
     attempt.save(update_fields=["status"])
+    transaction.on_commit(lambda: logger.info("order %s created from %s", order.pk, attempt.pk))
     return order
 
 
-@transaction.atomic
 def expire_holds(now):
-    # ponytail: one transaction for every due hold; sweep in LIMITed batches
-    # with SKIP LOCKED once a sweep has thousands of them.
+    """Expire every due hold, in short transactions so buyers are not kept waiting."""
+    total = 0
+    while expired := _expire_batch(now):
+        total += expired
+    if total:
+        logger.info("expired %d holds", total)
+    return total
+
+
+@transaction.atomic
+def _expire_batch(now):
     due = list(
         PaymentAttempt.objects.select_for_update()
         .filter(status=Status.PENDING, hold_expires_at__lte=now)
-        .order_by("id")
+        .order_by("hold_expires_at", "id")[:EXPIRE_BATCH]
     )
     restock = Counter()
     for attempt in due:
