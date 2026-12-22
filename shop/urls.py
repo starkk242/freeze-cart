@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.urls import path
 
 from . import views
@@ -8,5 +9,6 @@ urlpatterns = [
     path("catalog/<str:sku>", views.CatalogView.as_view()),
     path("payments/begin/", views.BeginPaymentView.as_view()),
     path("payments/<str:attempt_id>/complete/", views.CompletePaymentView.as_view()),
-    path("payments/expire/", views.ExpireHoldsView.as_view()),
 ]
+if settings.EXPIRE_ENDPOINT:
+    urlpatterns.append(path("payments/expire/", views.ExpireHoldsView.as_view()))

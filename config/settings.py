@@ -11,21 +11,24 @@ ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").sp
 
 INSTALLED_APPS = ["rest_framework", "drf_spectacular", "shop", "returns"]
 MIDDLEWARE = [
+    "config.health.health_middleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 # No CSRF middleware: there are no cookies or sessions to forge a request with.
-SILENCED_SYSTEM_CHECKS = ["security.W003"]
+# W005 and W021 ask for HSTS on every subdomain, which is not this app's decision.
+SILENCED_SYSTEM_CHECKS = ["security.W003", "security.W005", "security.W021"]
+
+# The endpoint trusts the caller's clock, so turn it off on a public deployment.
+EXPIRE_ENDPOINT = os.environ.get("EXPIRE_ENDPOINT", "1") == "1"
 
 # Set DJANGO_HTTPS=1 behind a TLS proxy that overwrites X-Forwarded-Proto.
 if os.environ.get("DJANGO_HTTPS") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
-    SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
-    SECURE_HSTS_SECONDS = 31_536_000
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-    SECURE_HSTS_PRELOAD = True
+    # Browsers remember this, so start short; raise it once HTTPS is proven.
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
 
 ROOT_URLCONF = "config.urls"
 # Only the Swagger page needs templates.
@@ -46,7 +49,13 @@ DATABASES = {
         "CONN_HEALTH_CHECKS": True,
         # A request stuck behind a row lock gives up with a 503 instead of
         # tying up a worker for good.
-        "OPTIONS": {"connect_timeout": 5, "options": "-c lock_timeout=5000"},
+        # Web servers also set POSTGRES_STATEMENT_TIMEOUT_MS; imports, training
+        # and migrations may run long.
+        "OPTIONS": {
+            "connect_timeout": 5,
+            "options": "-c lock_timeout=5000 -c idle_in_transaction_session_timeout=60000"
+            f" -c statement_timeout={int(os.environ.get('POSTGRES_STATEMENT_TIMEOUT_MS', '0'))}",
+        },
     }
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
