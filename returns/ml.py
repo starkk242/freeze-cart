@@ -106,3 +106,34 @@ def activate(version):
 
 def active_version():
     return ModelVersion.objects.filter(is_active=True).first()
+
+
+@lru_cache(maxsize=2)
+def load_model(path):
+    # Safe to cache for the life of the process: a version's artifact never changes.
+    return joblib.load(path)
+
+
+def predict_return_risk(email, sku, extra_code, channel, created_at):
+    """Raw request values -> PredictionLog (already saved)."""
+    email = cleaning.clean_email(email)
+    try:
+        sku = cleaning.clean_sku(sku)
+    except DomainError:
+        raise DomainError("unknown_item") from None
+    extra_code = cleaning.clean_extra(extra_code or "", sku)
+    channel = cleaning.clean_channel(channel)
+    created_at = cleaning.clean_date(created_at)
+
+    # Read on every request: this is what makes a new version live without a restart.
+    version = active_version()
+    if version is None:
+        raise DomainError("model_not_trained")
+    model = load_model(Path(settings.MODEL_DIR, version.artifact_path))
+
+    prior_orders = HistoricalOrder.objects.filter(email=email, created_at__lt=created_at).count()
+    row = feature_row(sku, extra_code, channel, created_at, prior_orders)
+    probability = round(float(model.predict_proba([row])[0][1]), 3)
+    return PredictionLog.objects.create(
+        model_version=version, features=dict(zip(FEATURES, row)), probability=probability
+    )
