@@ -1,5 +1,13 @@
 # Design
 
+## One app, two modules
+
+Stock, snapshot and payment must change together, so they share one database transaction;
+separate services would need sagas to get that back. `shop` and `returns` do not import each
+other, so the model could be split out first if its load or its team required it. A release
+runs migrations once, then replaces app containers one by one. There is no authentication,
+so the API must stay private and `/api/payments/expire/` must never be public.
+
 ## The provider's webhook
 
 A new view, `POST /api/webhooks/payments/`, would check the provider's signature over the

@@ -102,8 +102,10 @@ python manage.py test              # against the Compose Postgres
 
 - **Claude Code (Claude Opus 5.6)** wrote the code, tests, README and DESIGN.md from the
   brief, and ran the checks.
-- **My part** was directing and challenging it. I questioned the architecture (why not
-  microservices, why no authentication), and my requests led to these code changes:
+- **My part** was directing and challenging it. On the design, I pressed on why this is
+  one app and not microservices, how it would be deployed and rolled back, and what leaving
+  out authentication exposes. The outcome is in DESIGN.md under "One app, two modules". On
+  the code, my requests led to:
   - a production-level check and a second pass over the brief: the `expire_holds` command
     and its sweeper, safer import and training failures, JSON errors, logging and `/healthz`
   - a review of the tests: stricter checks on restocking, UTC hours, tied order times and
