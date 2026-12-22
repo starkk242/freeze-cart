@@ -1,3 +1,16 @@
+# `docker compose up -d` starts Postgres only.
+# `docker compose --profile app up -d --build` adds the app as it would run in production.
+x-app: &app
+  profiles: [app]
+  build: .
+  image: freeze-cart
+  init: true
+  environment:
+    # Local value. Set a real one anywhere else.
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-compose-local-only-0123456789-abcdefghijklmnopqrstuvwxyz}
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+
 services:
   db:
     image: postgres:17-alpine
@@ -16,5 +29,36 @@ services:
       interval: 1s
       timeout: 3s
       retries: 60
+
+  migrate:
+    <<: *app
+    command: python manage.py migrate
+    depends_on:
+      db: {condition: service_healthy}
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    volumes:
+      - artifacts:/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  sweeper:
+    <<: *app
+    restart: unless-stopped
+    command: sh -c 'while true; do python manage.py expire_holds; sleep 60; done'
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
 volumes:
   pgdata:
+  artifacts:

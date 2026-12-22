@@ -1,0 +1,5 @@
+.git
+.venv
+artifacts
+rejects.csv
+**/__pycache__
